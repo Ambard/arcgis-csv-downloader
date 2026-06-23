@@ -10,36 +10,60 @@
 
   const params = new URLSearchParams(window.location.search);
 
-  // Get raw parameter
-  let urlParam = params.get("url");
+  const layerKey = params.get("layer");
+  const urlParam = params.get("url");
 
-  if (!urlParam) {
-    document.body.innerHTML = "<h3>Error: No URL provided</h3>";
-    return;
-  }
+  // --------------------------------------------
+  // 1. LAYER CONFIGURATION (NEW CORE FEATURE)
+  // --------------------------------------------
+  const LAYERS = {
+    schools: {
+      url: "https://bcgishub.broward.org/server/rest/services/GeoHubDownloads/Broward_County_Schools/FeatureServer/0/query"
+    }
 
-  try {
+    // You can add more layers here later:
+    // libraries: { url: "..." },
+    // parcels: { url: "..." }
+  };
 
-    // -----------------------------
-    // FIX: Handle encoded OR raw URL
-    // -----------------------------
+  let url;
 
-    let url;
+  // --------------------------------------------
+  // 2. PRIORITY LOGIC
+  // layer= overrides url=
+  // --------------------------------------------
+  if (layerKey) {
+
+    const layer = LAYERS[layerKey];
+
+    if (!layer) {
+      document.body.innerHTML = "<h3>Error: Unknown layer '" + layerKey + "'</h3>";
+      return;
+    }
+
+    url =
+      layer.url +
+      "?where=1%3D1&outFields=*&returnGeometry=false&f=json";
+
+  } else if (urlParam) {
 
     try {
-      // First try decoding (standard case: encoded URL)
       url = decodeURIComponent(urlParam);
     } catch (e) {
-      // If decoding fails, fallback to raw value
       url = urlParam;
     }
 
-    // Basic validation
-    if (!url.startsWith("http")) {
-      throw new Error("Invalid URL format after decoding");
-    }
+  } else {
+    document.body.innerHTML = "<h3>Error: No layer or URL provided</h3>";
+    return;
+  }
 
-    console.log("Fetching ArcGIS URL:", url);
+  // --------------------------------------------
+  // 3. FETCH DATA
+  // --------------------------------------------
+  try {
+
+    console.log("Fetching:", url);
 
     const res = await fetch(url);
 
@@ -56,6 +80,9 @@
       return;
     }
 
+    // --------------------------------------------
+    // 4. CONVERT JSON → CSV
+    // --------------------------------------------
     const rows = features.map(f => f.attributes);
     const headers = Object.keys(rows[0]);
 
@@ -66,17 +93,21 @@
       )
     ].join("\n");
 
+    // --------------------------------------------
+    // 5. DOWNLOAD FILE
+    // --------------------------------------------
     const blob = new Blob([csv], { type: "text/csv" });
 
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "arcgis_export.csv";
+    a.download = (layerKey || "arcgis_export") + ".csv";
 
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
 
-    document.body.innerHTML = "<h3>Download started successfully</h3>";
+    document.body.innerHTML =
+      "<h3>Download started: " + (layerKey || "custom URL") + "</h3>";
 
   } catch (err) {
     console.error(err);
