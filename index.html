@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>ArcGIS CSV Downloader</title>
+</head>
+<body>
+<script>
+(async function () {
+
+  const params = new URLSearchParams(window.location.search);
+  const url = params.get("url");
+
+  if (!url) {
+    document.body.innerHTML = "<h3>No URL provided</h3>";
+    return;
+  }
+
+  try {
+    const res = await fetch(url);
+    const json = await res.json();
+
+    const features = json.features || [];
+
+    if (!features.length) {
+      document.body.innerHTML = "<h3>No data returned</h3>";
+      return;
+    }
+
+    const rows = features.map(f => f.attributes);
+    const headers = Object.keys(rows[0]);
+
+    const csv = [
+      headers.join(","),
+      ...rows.map(r =>
+        headers.map(h => JSON.stringify(r[h] ?? "")).join(",")
+      )
+    ].join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv" });
+
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "arcgis_export.csv";
+
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    document.body.innerHTML = "<h3>Download started...</h3>";
+
+  } catch (err) {
+    document.body.innerHTML = "<h3>Error downloading data</h3>";
+    console.error(err);
+  }
+
+})();
+</script>
+</body>
+</html>
